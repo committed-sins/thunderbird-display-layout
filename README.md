@@ -8,7 +8,7 @@ Thunderbird add-on that remembers your main window size and three-column pane wi
 
 Install the XPI in Thunderbird 161 under **Add-ons and Themes → gear menu → Install Add-on From File**. Repeat for each Thunderbird profile you use.
 
-Resize the main window on each display. In **View → Layout → Vertical View**, drag the separators to set the folder and message pane widths. When you move to a display whose layout has been saved, the add-on restores its sizes. On narrow windows it leaves space for the message list and Quick Filter.
+Resize the main window on each display. In **View → Layout → Vertical View**, drag the separators to set the folder and message pane widths. When you move to a display whose layout has been saved, the add-on restores its sizes. The first layout on a narrow display leaves room for the message list and Quick Filter. You can then adjust both separators, and the add-on remembers your choices.
 
 Displays with the same reported dimensions in CSS pixels share settings. Window size means the main mail window's outer width and height in its normal state. You can still maximize or minimize it as usual. If a restored size extends past the available work area, the add-on fits the window within that display.
 

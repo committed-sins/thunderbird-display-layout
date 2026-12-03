@@ -150,6 +150,32 @@ function displayKey(screen)
   return `${screen.width}x${screen.height}`;
 }
 
+function splitterLayoutWidth(splitter)
+{
+  const style = splitter.ownerDocument.defaultView.getComputedStyle(splitter);
+  // Thunderbird extends the hit area onto the next pane with a negative margin.
+  return splitter.getBoundingClientRect().width +
+    parseFloat(style.marginInlineStart) + parseFloat(style.marginInlineEnd);
+}
+
+function fitPaneWidths(available, separators, folder, message)
+{
+  const compact = available < 1750;
+  const defaultFolderLimit = compact ? Math.round(available * 0.19) : available - 650;
+  const folderLimit = folder.saved
+    ? available - separators - 300 - (message.collapsed ? 0 : 300)
+    : defaultFolderLimit;
+  const folderWidth = Math.max(100, Math.min(folder.saved || folder.initial, folderLimit));
+  const occupied = folder.collapsed ? 0 : folderWidth;
+  const messageLimit = message.saved
+    ? available - separators - occupied - 300
+    : Math.min(compact ? Math.round(available * 0.46) : Infinity, available - occupied - 342);
+  const messageWidth = Math.max(300, Math.min(message.saved || message.initial, messageLimit));
+  return { folderWidth, messageWidth };
+}
+
+const RESIZE_EVENTS = ["splitter-before-resize", "splitter-resize-end", "splitter-resized"];
+
 var displayLayout = class extends ExtensionCommon.ExtensionAPI
 {
   onStartup()
@@ -165,7 +191,9 @@ var displayLayout = class extends ExtensionCommon.ExtensionAPI
       if (Components.utils.isDeadWrapper(state.body)) {
         return;
       }
-      state.body.removeEventListener("splitter-resized", state.save);
+      for (const event of RESIZE_EVENTS) {
+        state.body.removeEventListener(event, state.handleResize);
+      }
       state.message.resizeWithWindow = state.resizeWithWindow;
     };
 
@@ -215,16 +243,25 @@ var displayLayout = class extends ExtensionCommon.ExtensionAPI
           const available = body.clientWidth;
           let state = panes.get(body);
           if (!state) {
-            const save = ({ target }) =>
+            const handleResize = ({ target, type }) =>
             {
-              if ((target === folder || target === message) &&
-                  body.classList.contains("layout-vertical") &&
-                  target.width > 0) {
-                Services.prefs.setIntPref(
-                  `${PREF_PREFIX}${displayKey(window.screen)}.${target.id}`,
-                  Math.round(target.width)
-                );
-                state.available = 0;
+              if (target !== folder && target !== message) {
+                return;
+              }
+              state.resizing = type === "splitter-before-resize";
+              if (type !== "splitter-resized" || !body.classList.contains("layout-vertical")) {
+                return;
+              }
+
+              // Moving one divider can change the other pane's rendered width.
+              const key = `${PREF_PREFIX}${displayKey(window.screen)}`;
+              for (const splitter of [folder, message]) {
+                if (!splitter.isCollapsed) {
+                  const width = Math.round(splitter.resizeElement.getBoundingClientRect().width);
+                  if (width > 0) {
+                    Services.prefs.setIntPref(`${key}.${splitter.id}`, width);
+                  }
+                }
               }
             };
             state = {
@@ -234,41 +271,45 @@ var displayLayout = class extends ExtensionCommon.ExtensionAPI
               resizeWithWindow: message.resizeWithWindow,
               folderDefault: folder.width || 250,
               messageDefault: message.width || 650,
-              save,
+              handleResize,
             };
             panes.set(body, state);
-            body.addEventListener("splitter-resized", save);
+            for (const event of RESIZE_EVENTS) {
+              body.addEventListener(event, handleResize);
+            }
             message.resizeWithWindow = false;
           }
 
           if ((state.screen === screenKey && state.available === available &&
-              state.folderCollapsed === folder.isCollapsed) ||
-              folder.classList.contains("splitter-resizing") ||
-              message.classList.contains("splitter-resizing")) {
+              state.folderCollapsed === folder.isCollapsed &&
+              state.messageCollapsed === message.isCollapsed) || state.resizing) {
             continue;
           }
           state.screen = screenKey;
           state.available = available;
           state.folderCollapsed = folder.isCollapsed;
+          state.messageCollapsed = message.isCollapsed;
 
-          const folderWidth = Services.prefs.getIntPref(
-            `${PREF_PREFIX}${screenKey}.${folder.id}`,
-            state.folderDefault
+          const separators = Math.ceil(
+            splitterLayoutWidth(folder) + splitterLayoutWidth(message)
           );
-          const messageWidth = Services.prefs.getIntPref(
-            `${PREF_PREFIX}${screenKey}.${message.id}`,
-            state.messageDefault
+          const key = `${PREF_PREFIX}${screenKey}`;
+          const { folderWidth, messageWidth } = fitPaneWidths(
+            available,
+            separators,
+            {
+              saved: Services.prefs.getIntPref(`${key}.${folder.id}`, 0),
+              initial: state.folderDefault,
+              collapsed: folder.isCollapsed,
+            },
+            {
+              saved: Services.prefs.getIntPref(`${key}.${message.id}`, 0),
+              initial: state.messageDefault,
+              collapsed: message.isCollapsed,
+            }
           );
-          const compact = available < 1750;
-          const folderMax = compact ? Math.round(available * 0.19) : available - 650;
-          const boundedFolder = Math.max(100, Math.min(folderWidth, folderMax));
-          const occupied = folder.isCollapsed ? 0 : boundedFolder;
-          const messageMax = compact
-            ? Math.min(Math.round(available * 0.46), available - occupied - 342)
-            : available - occupied - 342;
-
-          folder.width = boundedFolder;
-          message.width = Math.max(300, Math.min(messageWidth, messageMax));
+          folder.width = folderWidth;
+          message.width = messageWidth;
         }
       }
 

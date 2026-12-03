@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Thunderbird Display Layout",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Remembers the main window size and three-column pane widths for each display resolution.",
   "browser_specific_settings": {
     "gecko": {

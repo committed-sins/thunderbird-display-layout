@@ -113,3 +113,26 @@ test("leaves maximized windows alone and saves a last resize at close", () =>
   geometry.detach();
   assert.equal(listeners.size, 0);
 });
+
+test("manual splitter sizes take precedence over compact defaults", () =>
+{
+  const fitPaneWidths = runInNewContext(source + "\nfitPaneWidths;", {
+    ExtensionCommon: { ExtensionAPI: class {} },
+  });
+  const folder = { saved: 0, initial: 250, collapsed: false };
+  const message = { saved: 0, initial: 650, collapsed: false };
+  const sizes = (width) =>
+  {
+    const fitted = fitPaneWidths(width, 10, folder, message);
+    return [fitted.folderWidth, fitted.messageWidth];
+  };
+  assert.deepEqual(sizes(1200), [228, 552]);
+  folder.saved = 308;
+  message.saved = 552;
+  assert.deepEqual(sizes(1200), [308, 552]);
+  folder.saved = 260;
+  message.saved = 615;
+  assert.deepEqual(sizes(1200), [260, 615]);
+  assert.deepEqual(sizes(1000), [260, 430]);
+  assert.deepEqual(sizes(1200), [260, 615]);
+});
